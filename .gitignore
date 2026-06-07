@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Виртуальные окружения
+venv/
+build-venv/
+.venv/
+
+# Сборка PyInstaller
+build/
+dist/
+*.spec.bak
+_build.spec
+
+# Конфиг с локальными настройками (и потенциально API-ключом в Claude-версии!)
+config.json
+
+# macOS
+.DS_Store
+
+# Логи
+*.log
