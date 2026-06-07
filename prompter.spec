@@ -1,11 +1,3 @@
-# PyInstaller spec для AI-суфлёра.
-# Сборка:  pyinstaller prompter.spec
-#
-# Учитывает три типичные проблемы:
-#   1. faster-whisper / ctranslate2 — нужны все бинарники и данные
-#   2. av (PyAV, тянется faster-whisper) — нативные библиотеки
-#   3. macOS требует NSMicrophoneUsageDescription для доступа к звуку
-
 from PyInstaller.utils.hooks import collect_all
 
 datas, binaries, hiddenimports = [], [], []
@@ -17,7 +9,7 @@ for pkg in ("faster_whisper", "ctranslate2", "av", "tokenizers", "onnxruntime"):
         binaries += b
         hiddenimports += h
     except Exception:
-        pass  # пакет может отсутствовать — не критично
+        pass
 
 block_cipher = None
 
@@ -44,7 +36,7 @@ exe = EXE(
     debug=False,
     strip=False,
     upx=False,
-    console=False,          # без окна терминала
+    console=False,
 )
 
 coll = COLLECT(
@@ -63,7 +55,7 @@ app = BUNDLE(
     info_plist={
         "NSMicrophoneUsageDescription":
             "Приложению нужен доступ к аудиоустройству для распознавания речи собеседника.",
-        "LSUIElement": True,        # без иконки в Dock (фоновое окно-оверлей)
+        "LSUIElement": True,
         "NSHighResolutionCapable": True,
     },
 )

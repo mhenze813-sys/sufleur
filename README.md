@@ -1,58 +1,59 @@
-# Sufleur — AI-суфлёр для стримов (macOS)
+# Sufleur — AI Teleprompter for Streams (macOS)
 
-Локальный суфлёр, который слушает **собеседника**, распознаёт речь и показывает
-короткий вариант ответа в прозрачном окне поверх всех программ.
+A local teleprompter that listens to the **other party**, transcribes their speech,
+and shows a short suggested reply in a transparent window on top of everything.
 
-Полностью локальный и бесплатный вариант (без API-ключей и оплаты):
+Fully local and free option (no API keys, no billing):
 
 ```
-BlackHole (звук собеседника) → Faster-Whisper → Ollama (локально) → прозрачный оверлей
+BlackHole (other party's audio) -> Faster-Whisper -> Ollama (local) -> transparent overlay
 ```
 
-## Возможности
+## Features
 
-- Захват звука собеседника через виртуальное аудиоустройство (BlackHole)
-- Локальное распознавание речи (Faster-Whisper)
-- Генерация ответа локальной моделью через Ollama — без облака и без оплаты
-- Прозрачный click-through оверлей поверх всех окон
-- Флаг скрытия окна от захвата экрана (с оговорками — см. ниже)
-- Сборка в `.app` для macOS
+- Captures the other party's audio via a virtual audio device (BlackHole)
+- Local speech recognition (Faster-Whisper)
+- Reply generation by a local model via Ollama — no cloud, no billing
+- Transparent click-through overlay on top of all windows
+- Flag to hide the window from screen capture (with caveats — see below)
+- Builds into a macOS `.app`
 
-## Быстрый старт
+## Quick start
 
-Нужна установленная [Ollama](https://ollama.com) с любой моделью
-(например `qwen2.5:7b`).
+Requires [Ollama](https://ollama.com) installed with any model
+(e.g. `qwen2.5:7b`).
 
 ```bash
 chmod +x install_and_build.sh
 ./install_and_build.sh
 ```
 
-Установщик поставит зависимости и соберёт `dist/Prompter.app`.
-Подробности и ручная установка — в [SETUP.md](SETUP.md).
+The installer pulls dependencies and builds `dist/Prompter.app`.
+Details and manual setup are in [SETUP.md](SETUP.md).
 
-## Файлы
+## Files
 
-| Файл | Назначение |
-|------|-----------|
-| `prompter_ollama.py` | Основная версия (локальная, бесплатная, на Ollama) |
-| `prompter.py` | Вариант на Claude API (умнее, но платно) — опционально |
-| `install_and_build.sh` | Установка зависимостей + сборка `.app` одной командой |
-| `build.sh`, `prompter.spec` | Сборка Claude-версии через PyInstaller |
-| `SETUP.md` | Полная инструкция: аудио, модели, сборка, проблемы |
+| File | Purpose |
+|------|---------|
+| `prompter_ollama.py` | Main version (local, free, on Ollama) |
+| `prompter.py` | Claude API variant (smarter, but paid) — optional |
+| `install_and_build.sh` | Install dependencies + build the `.app` in one command |
+| `build.sh`, `prompter.spec` | Build the Claude version via PyInstaller |
+| `SETUP.md` | Full guide: audio, models, build, troubleshooting |
 
-## Важно про скрытие от захвата экрана
+## Note on hiding from screen capture
 
-Окно помечается флагом `sharingType = none`. Это скрывает его от старых API
-захвата, скриншотов и шеринга через Google Chrome, **но НЕ работает** на
-macOS 15+ против современного захвата (ScreenCaptureKit, QuickTime, свежий Zoom) —
-Apple намеренно отдаёт весь кадр экрана целиком. Надёжный способ держать оверлей
-вне трансляции — **шарить конкретное окно, а не весь экран**.
+The window is marked with the `sharingType = none` flag. This hides it from
+legacy capture APIs, screenshots, and screen sharing via Google Chrome, **but it
+does NOT work** on macOS 15+ against modern capture (ScreenCaptureKit, QuickTime,
+recent Zoom) — Apple deliberately composites and captures the whole screen frame.
+The reliable way to keep the overlay out of a broadcast is to **share a specific
+window, not the whole screen**.
 
-Инструмент предназначен для стримов, презентаций, репетиций и личной работы.
-Не используйте его там, где это нарушает правила (экзамены, тесты, процессы
-найма с запретом вспомогательных средств).
+This tool is intended for streams, presentations, rehearsals, and personal use.
+Do not use it where it breaks the rules (exams, tests, hiring processes that
+prohibit assistance).
 
-## Лицензия
+## License
 
-MIT — делай что хочешь, без гарантий.
+MIT — do what you want, no warranty.

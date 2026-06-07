@@ -1,76 +1,76 @@
-# AI-суфлёр для стримов (macOS)
+# AI Teleprompter for Streams (macOS)
 
-Слушает **собеседника** (звук из приложения, не твой микрофон), распознаёт речь
-локально через Whisper, генерирует короткий вариант ответа и показывает его в
-прозрачном окне поверх всех программ.
+Listens to the **other party** (audio from an app, not your microphone), transcribes
+speech locally with Whisper, generates a short suggested reply, and shows it in a
+transparent window on top of all programs.
 
-## Две версии
+## Two versions
 
-- **`prompter_ollama.py` — бесплатная, полностью локальная.** Модель крутится
-  на твоём Mac через Ollama. Без API-ключа, без карты, без ежемесячной оплаты.
-  Конвейер: `BlackHole → Whisper → Ollama → оверлей`. **Рекомендую начать с неё.**
-- `prompter.py` — версия на Claude API (умнее, но платно, нужен ключ и карта).
+- **`prompter_ollama.py` — free, fully local.** The model runs on your Mac via
+  Ollama. No API key, no card, no monthly billing.
+  Pipeline: `BlackHole -> Whisper -> Ollama -> overlay`. **Start with this one.**
+- `prompter.py` — Claude API version (smarter, but paid; needs a key and a card).
 
-Ниже инструкция для **бесплатной локальной** версии. Раздел про Claude-версию —
-в конце, если когда-нибудь захочешь.
+Below is the guide for the **free local** version. The section on the Claude
+version is at the end, if you ever want it.
 
 ---
 
-## Самый быстрый путь: автоустановщик
+## Fastest path: the installer
 
-Скрипт `install_and_build.sh` ставит всё сам (Homebrew-пакеты, Ollama, модель,
-Python-зависимости) и собирает `Prompter.app`:
+The `install_and_build.sh` script installs everything (Homebrew packages, Ollama,
+the model, Python dependencies) and builds `Prompter.app`:
 
 ```
 chmod +x install_and_build.sh
 ./install_and_build.sh
 ```
 
-Запускать **из папки проекта** (где лежит `prompter_ollama.py`). Скрипт можно
-гонять повторно — уже установленное пропускается. Другую модель можно задать так:
+Run it **from the project folder** (where `prompter_ollama.py` lives). It is safe
+to re-run — anything already installed is skipped. You can pick another model with:
 
 ```
-OLLAMA_MODEL=gemma3:4b ./install_and_build.sh
+OLLAMA_MODEL=llama3.2 ./install_and_build.sh
 ```
 
-После него останутся 3 ручных шага, которые macOS не даёт автоматизировать
-(скрипт их распечатает): настроить Multi-Output Device для звука, разрешить
-доступ к микрофону при первом запуске `.app`, и держать запущенным `ollama serve`.
+Afterwards, 3 manual steps remain that macOS does not allow to be automated (the
+script prints them): set up a Multi-Output Device for audio, allow microphone
+access on first launch of the `.app`, and keep `ollama serve` running.
 
-Если предпочитаешь ставить руками по шагам — читай дальше.
+If you prefer installing manually step by step — read on.
 
 ---
 
-## Бесплатная версия: что поставить
+## Free version: what to install
 
-### 1. Ollama (локальная модель — «мозг»)
+### 1. Ollama (the local model — the "brain")
 
 ```
 brew install ollama
-ollama serve            # запускает фоновый сервер (оставь работать)
+ollama serve            # starts the background server (leave it running)
 ```
 
-В другом окне терминала скачай модель. Выбор зависит от мощности Mac:
+In another terminal window, pull a model. The choice depends on your Mac:
 
 ```
-ollama pull qwen3:8b      # хороший баланс, ~5 ГБ — старт по умолчанию
-# или полегче, если Mac слабый / мало RAM:
-ollama pull gemma3:4b     # быстрее, ~3 ГБ
-# или поумнее, если 32+ ГБ RAM:
-ollama pull qwen3:14b
+ollama pull qwen2.5:7b    # good balance, ~5 GB - default starting point
+# or lighter, if the Mac is weak / low RAM:
+ollama pull gemma3:4b     # faster, ~3 GB
+# or smarter, if 32+ GB RAM:
+ollama pull qwen2.5:14b
 ```
 
-Какую модель выбрал — впиши в `config.json` (поле `OLLAMA_MODEL`).
+Whichever model you picked — put it into `config.json` (`OLLAMA_MODEL` field).
 
-> Ориентир по памяти: модель на 8B хочет ~8-10 ГБ свободной RAM, 4B — ~5 ГБ.
-> На Apple Silicon работает заметно шустрее, чем на Intel.
+> Memory rule of thumb: an 8B model wants ~8-10 GB free RAM, a 4B one ~5 GB.
+> It runs noticeably faster on Apple Silicon than on Intel.
 
-### 2. Остальное (как и раньше)
+### 2. The rest
 
-Захват звука собеседника через **BlackHole** — см. раздел «Захват звука» ниже,
-он одинаковый для обеих версий.
+Capturing the other party's audio via **BlackHole** — see the "Capturing audio"
+section below; it is the same for both versions.
 
-Зависимости Python (anthropic уже не нужен):
+Python dependencies (anthropic is no longer needed):
 
 ```
 python3 -m venv venv
@@ -78,150 +78,147 @@ source venv/bin/activate
 pip install faster-whisper sounddevice numpy PyQt6
 ```
 
-### 3. Запуск
+### 3. Run
 
 ```
-ollama serve            # если ещё не запущен
+ollama serve            # if not already running
 python prompter_ollama.py
 ```
 
-Первый запуск создаст рядом `config.json` — там можно сменить модель, язык,
-устройство. Никакого ключа вписывать не надо.
+The first run creates a `config.json` next to it — there you can change the model,
+language, device. No key to enter.
 
 ---
 
-## Захват звука собеседника
+## Capturing the other party's audio
 
-Твой микрофон ловит только тебя. Чтобы суфлёр слышал собеседника, нужно
-перехватить **системный звук**. Для этого — виртуальное аудиоустройство.
+Your microphone only picks up you. For the prompter to hear the other party, you
+need to capture the **system audio**. That requires a virtual audio device.
 
-1. Поставь **BlackHole 2ch** (бесплатно):
+1. Install **BlackHole 2ch** (free):
    ```
    brew install blackhole-2ch
    ```
-2. Открой **Audio MIDI Setup** (Настройка Audio-MIDI).
-3. Создай **Multi-Output Device**: отметь свои наушники + BlackHole 2ch.
-   Так звук собеседника пойдёт одновременно тебе в уши и в BlackHole.
-4. В приложении звонка/стрима выбери этот Multi-Output как устройство вывода
-   (либо сделай его системным выходом).
+2. Open **Audio MIDI Setup**.
+3. Create a **Multi-Output Device**: check your headphones + BlackHole 2ch.
+   This way the other party's audio goes both to your ears and into BlackHole.
+4. In your call/stream app, select this Multi-Output as the output device
+   (or make it the system output).
 
-Теперь BlackHole «слышит» собеседника, а скрипт читает с BlackHole.
+Now BlackHole "hears" the other party, and the script reads from BlackHole.
 
-> Альтернатива без возни: **Loopback** (платный) — делает то же удобнее.
+> Hassle-free alternative: **Loopback** (paid) — does the same more conveniently.
 
-## Проверь имя устройства (для обеих версий)
+## Check the device name (for both versions)
 
 ```
 python -m sounddevice
 ```
-Найди строку с BlackHole и впиши точное имя в `config.json`
-(поле `INPUT_DEVICE_NAME`) — оно появится после первого запуска.
+Find the line with BlackHole and put the exact name into `config.json`
+(`INPUT_DEVICE_NAME` field) — it appears after the first run.
 
-При первом запуске macOS попросит доступ к микрофону — разреши (BlackHole с
-точки зрения системы это «вход»).
+On first run macOS will ask for microphone access — allow it (BlackHole counts
+as an "input" from the system's point of view).
 
-## Настройка под себя (config.json)
+## Tuning (config.json)
 
-- `WHISPER_MODEL` — `tiny`/`base`/`small`/`medium`. Больше = точнее, но медленнее.
-- `WHISPER_LANG` — язык собеседника (`"ru"`, `"en"`, или `null` для авто).
-- `OLLAMA_MODEL` — какую модель Ollama использовать (`qwen3:8b`, `gemma3:4b`…).
-- `INPUT_DEVICE_NAME` — имя устройства захвата (BlackHole).
-- `SILENCE_THRESHOLD` (вверху скрипта) — если реагирует на шум, подними; если
-  пропускает речь, опусти.
+- `WHISPER_MODEL` — `tiny`/`base`/`small`/`medium`. Bigger = more accurate, slower.
+- `WHISPER_LANG` — the other party's language (`"ru"`, `"en"`, or `null` for auto).
+- `OLLAMA_MODEL` — which Ollama model to use (`qwen2.5:7b`, `gemma3:4b`...).
+- `INPUT_DEVICE_NAME` — name of the capture device (BlackHole).
+- `SILENCE_THRESHOLD` (top of the script) — raise it if it reacts to noise; lower
+  it if it misses speech.
 
-## Чтобы оверлей не попал в демонстрацию экрана
+## Keeping the overlay out of a screen share
 
-Приложение помечает своё окно флагом «не захватывать» (`sharingType = none`) и
-держится поверх всех окон. Но важно понимать границы:
+The app marks its window with the `sharingType = none` flag and stays on top of all
+windows. But understand the limits:
 
-- **Работает** против старых API захвата, скриншотов и шеринга через **Google
-  Chrome** (он на старых API) — там оверлей не виден.
-- **НЕ работает** на macOS 15+ против современного захвата: ScreenCaptureKit,
-  QuickTime, запись экрана и свежие версии Zoom берут весь скомпонованный кадр
-  экрана целиком и этот флаг игнорируют. Это сознательное решение Apple, обхода
-  нет.
+- **Works** against legacy capture APIs, screenshots, and screen sharing via
+  **Google Chrome** (it uses old APIs) — there the overlay is invisible.
+- **Does NOT work** on macOS 15+ against modern capture: ScreenCaptureKit,
+  QuickTime, screen recording, and recent Zoom versions capture the whole
+  composited screen frame and ignore the flag. This is a deliberate Apple
+  decision; there is no workaround.
 
-**Надёжный способ скрыть оверлей от зрителей — шарить КОНКРЕТНОЕ ОКНО, а не весь
-экран** (Zoom/Meet/Discord это умеют). Тогда в кадр попадает только выбранное
-окно, а оверлей поверх него зрители не видят.
+**The reliable way to hide the overlay from viewers is to share a SPECIFIC WINDOW,
+not the whole screen** (Zoom/Meet/Discord can do this). Then only the chosen window
+is in frame, and viewers do not see the overlay on top of it.
 
-Для флага скрытия нужен пакет `pyobjc-framework-Cocoa` (установщик ставит его
-сам). Если его нет — приложение просто работает без скрытия, выведя предупреждение.
+The hide flag needs the `pyobjc-framework-Cocoa` package (the installer adds it).
+Without it the app simply runs without hiding, printing a warning.
 
-## Сборка в десктопное приложение (.app)
+## Build into a desktop app (.app)
 
-Чтобы запускать двойным кликом без терминала:
+To launch with a double click without a terminal:
 
 ```
 chmod +x build.sh
 ./build.sh
 ```
 
-Скрипт создаст `dist/Prompter.app`. Дальше:
+The script creates `dist/Prompter.app`. Then:
 
-1. Перенеси `Prompter.app` куда удобно (например, в «Программы»).
-2. Запусти один раз — рядом с `.app` появится `config.json`. Впиши туда
-   свой `ANTHROPIC_API_KEY` (и при желании поменяй модель/устройство).
-3. Запусти снова — приложение заработает.
+1. Move `Prompter.app` wherever you like (e.g. "Applications").
+2. Run it once — a `config.json` appears next to the `.app`. Put your
+   `ANTHROPIC_API_KEY` there (and change the model/device if you like).
+3. Run it again — the app works.
 
-### Важно про сборку
+### Build notes
 
-- **Собирать нужно на самом Mac**, той же архитектуры (Apple Silicon / Intel),
-  на которой будешь запускать. Кросс-сборка не работает.
-- **Первый запуск может ругаться, что приложение от неизвестного разработчика.**
-  Правый клик по `.app` → «Открыть» → подтвердить. Это потому что сборка не
-  подписана сертификатом Apple (для себя подпись не нужна).
-- **Доступ к микрофону**: при первом запуске macOS спросит разрешение —
-  разреши. Если случайно отказал: Системные настройки → Конфиденциальность →
-  Микрофон → включить Prompter.
-- **Размер**: `.app` получится крупным (~300-500 МБ) из-за Whisper и
-  его зависимостей — это нормально.
-- **Модель Whisper** скачается при первом распознавании в кэш
-  `~/.cache/huggingface`. То есть первый запуск требует интернета; дальше
-  работает локально. (Можно вложить модель в сборку, если нужен офлайн с нуля —
-  скажи, добавлю.)
+- **Build on the Mac itself**, of the same architecture (Apple Silicon / Intel)
+  you will run on. Cross-building does not work.
+- **First launch may complain that the app is from an unidentified developer.**
+  Right click the `.app` -> "Open" -> confirm. This is because the build is not
+  signed with an Apple certificate (not needed for personal use).
+- **Microphone access**: macOS will ask on first launch — allow it. If you
+  declined by accident: System Settings -> Privacy -> Microphone -> enable Prompter.
+- **Size**: the `.app` will be large (~300-500 MB) because of Whisper and its
+  dependencies — that is normal.
+- The **Whisper model** is downloaded on first transcription into the
+  `~/.cache/huggingface` cache. So the first run needs internet; afterwards it
+  works locally. (The model can be bundled into the build if you need fully
+  offline from the start — ask and I'll add it.)
 
-### Если падает при запуске
+### If it crashes on launch
 
-Запусти бинарник напрямую, чтобы увидеть ошибку:
+Run the binary directly to see the error:
 ```
 ./dist/Prompter.app/Contents/MacOS/Prompter
 ```
-Чаще всего это недостающие бинарники `ctranslate2`/`av` — тогда в `prompter.spec`
-в список `collect_all` нужно дописать проблемный пакет.
+Most often it is missing `ctranslate2`/`av` binaries — then add the problematic
+package to the `collect_all` list in `prompter.spec`.
 
+## Latency
 
+For the local version, latency depends on the Mac's power and the model size.
+Rule of thumb: transcription ~1-2 s + Ollama reply ~2-5 s. Quite usable on Apple
+Silicon with a 4-8B model; slower on old Intel. To reduce it: a smaller Whisper
+model (`base`) + a lighter Ollama model (`gemma3:4b`).
 
-## Задержка
+## Common problems
 
-Для локальной версии задержка зависит от мощности Mac и размера модели.
-Ориентир: распознавание ~1-2 с + ответ Ollama ~2-5 с. На Apple Silicon с
-моделью 4-8B вполне рабоче; на старом Intel будет медленнее. Уменьшить:
-модель Whisper поменьше (`base`) + модель Ollama полегче (`gemma3:4b`).
-
-## Типичные проблемы
-
-- **Тишина / ничего не распознаётся** — звонок выводит звук не в Multi-Output,
-  либо в `INPUT_DEVICE_NAME` неверное имя.
-- **Реагирует на паузы/шум** — подстрой `SILENCE_THRESHOLD` и `SILENCE_BLOCKS`.
-- **Оверлей перехватывает клики** — не должен (включён click-through); если да,
-  проверь, что строка с `WA_TransparentForMouseEvents` не закомментирована.
-- **`[Ollama не запущена?]` в оверлее** — запусти `ollama serve` в терминале и
-  проверь, что модель скачана (`ollama list`).
+- **Silence / nothing transcribed** — the call outputs audio not to the
+  Multi-Output, or `INPUT_DEVICE_NAME` is wrong.
+- **Reacts to pauses/noise** — tune `SILENCE_THRESHOLD` and `SILENCE_BLOCKS`.
+- **Overlay intercepts clicks** — it should not (click-through is on); if it does,
+  check that the line with `WA_TransparentForMouseEvents` is not commented out.
+- **`[Ollama not running?]` in the overlay** — start `ollama serve` in a terminal
+  and check that the model is downloaded (`ollama list`).
 
 ---
 
-## Платная версия на Claude API (опционально)
+## Paid version on the Claude API (optional)
 
-Если локальная модель покажется недостаточно умной — есть версия `prompter.py`
-на Claude API. Она требует API-ключа и привязанной карты (оплата по факту
-использования). Зависимости те же плюс `anthropic`:
+If the local model feels not smart enough — there is a `prompter.py` version on
+the Claude API. It requires an API key and a linked card (pay-as-you-go billing).
+Same dependencies plus `anthropic`:
 
 ```
 pip install faster-whisper sounddevice numpy anthropic PyQt6
 ```
 
-Ключ вписывается в `config.json` (поле `ANTHROPIC_API_KEY`), модель — в
-`CLAUDE_MODEL` (`claude-haiku-4-5` дешевле/быстрее, `claude-sonnet-4-6` умнее).
-Сборка в `.app` — через тот же `build.sh`/`prompter.spec` (там указан
-`prompter.py`; для локальной версии поменяй имя файла на `prompter_ollama.py`).
+The key goes into `config.json` (`ANTHROPIC_API_KEY` field), the model into
+`CLAUDE_MODEL` (`claude-haiku-4-5` cheaper/faster, `claude-sonnet-4-6` smarter).
+Building into an `.app` uses the same `build.sh`/`prompter.spec` (they reference
+`prompter.py`; for the local version change the filename to `prompter_ollama.py`).

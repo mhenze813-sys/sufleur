@@ -1,93 +1,70 @@
 #!/usr/bin/env bash
-#
-# install_and_build.sh — установка зависимостей + сборка Prompter.app (локальная версия)
-#
-# Делает:
-#   1. проверяет/ставит Homebrew
-#   2. ставит Ollama, BlackHole, portaudio, python (через brew)
-#   3. скачивает модель Ollama
-#   4. создаёт venv и ставит Python-пакеты
-#   5. собирает Prompter.app через PyInstaller
-#   6. печатает оставшиеся ручные шаги (их нельзя автоматизировать)
-#
-# Запуск:  chmod +x install_and_build.sh && ./install_and_build.sh
-#
-# Безопасно запускать повторно: уже установленное пропускается.
 
 set -euo pipefail
 
-# ── настройки ──────────────────────────────────────────────────────────────
-OLLAMA_MODEL="${OLLAMA_MODEL:-qwen2.5:7b}"   # переопредели: OLLAMA_MODEL=llama3.2 ./install_and_build.sh
-SCRIPT_FILE="prompter_ollama.py"           # какую версию собирать
+OLLAMA_MODEL="${OLLAMA_MODEL:-qwen2.5:7b}"
+SCRIPT_FILE="prompter_ollama.py"
 APP_NAME="Prompter"
 
-# ── вспомогательное ─────────────────────────────────────────────────────────
 say()  { printf "\n\033[1;36m==> %s\033[0m\n" "$*"; }
 ok()   { printf "    \033[1;32m✓\033[0m %s\n" "$*"; }
 warn() { printf "    \033[1;33m!\033[0m %s\n" "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# ── 0. проверки окружения ───────────────────────────────────────────────────
 if [[ "$(uname)" != "Darwin" ]]; then
-    echo "Этот скрипт для macOS." >&2
+    echo "This script is for macOS." >&2
     exit 1
 fi
 
 if [[ ! -f "$SCRIPT_FILE" ]]; then
-    echo "Не найден $SCRIPT_FILE. Запусти скрипт из папки проекта (где лежит $SCRIPT_FILE)." >&2
+    echo "$SCRIPT_FILE not found. Run this from the project folder (where $SCRIPT_FILE lives)." >&2
     exit 1
 fi
 
-ARCH="$(uname -m)"   # arm64 (Apple Silicon) или x86_64 (Intel)
-say "Архитектура: $ARCH"
+ARCH="$(uname -m)"
+say "Architecture: $ARCH"
 
-# ── 1. Homebrew ─────────────────────────────────────────────────────────────
 say "Homebrew"
 if have brew; then
-    ok "уже установлен"
+    ok "already installed"
 else
-    warn "ставлю Homebrew (попросит пароль)"
+    warn "installing Homebrew (will ask for password)"
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-    # подключаем brew в текущую сессию
     if [[ "$ARCH" == "arm64" ]]; then
         eval "$(/opt/homebrew/bin/brew shellenv)"
     else
         eval "$(/usr/local/bin/brew shellenv)"
     fi
-    ok "Homebrew установлен"
+    ok "Homebrew installed"
 fi
 
-# ── 2. системные пакеты через brew ──────────────────────────────────────────
-say "Системные зависимости (ollama, blackhole-2ch, portaudio, python)"
+say "System dependencies (ollama, blackhole-2ch, portaudio, python)"
 
-# Ollama: если уже доступна как команда (например, из десктопного приложения
-# /Applications/Ollama.app) — НИЧЕГО не ставим, иначе brew конфликтует за симлинк.
 if have ollama; then
-    ok "ollama уже доступна ($(command -v ollama)) — brew-версия не нужна"
+    ok "ollama already available ($(command -v ollama)) - brew version not needed"
 elif brew list ollama >/dev/null 2>&1; then
-    ok "ollama установлена через brew"
+    ok "ollama installed via brew"
 else
-    warn "ставлю ollama"
-    brew install ollama || warn "brew install ollama не прошёл — проверь вручную"
+    warn "installing ollama"
+    brew install ollama || warn "brew install ollama failed - check manually"
 fi
 
-# Остальные пакеты: установка не-фатальна (|| warn), чтобы скрипт шёл дальше.
 brew_cask_safe() {
     local pkg="$1"
     if brew list --cask "$pkg" >/dev/null 2>&1; then
-        ok "$pkg уже есть"
+        ok "$pkg already present"
     else
-        warn "ставлю $pkg"
-        brew install --cask "$pkg" || warn "$pkg не установился — поставь вручную: brew install --cask $pkg"
+        warn "installing $pkg"
+        brew install --cask "$pkg" || warn "$pkg failed - install manually: brew install --cask $pkg"
     fi
 }
 brew_formula_safe() {
     local pkg="$1"
     if brew list "$pkg" >/dev/null 2>&1; then
-        ok "$pkg уже есть"
+        ok "$pkg already present"
     else
-        warn "ставлю $pkg"
-        brew install "$pkg" || warn "$pkg не установился — поставь вручную: brew install $pkg"
+        warn "installing $pkg"
+        brew install "$pkg" || warn "$pkg failed - install manually: brew install $pkg"
     fi
 }
 
@@ -95,14 +72,11 @@ brew_cask_safe blackhole-2ch
 brew_formula_safe portaudio
 brew_formula_safe python
 
-# ── 3. запуск Ollama + модель ───────────────────────────────────────────────
-say "Ollama: сервер и модель"
+say "Ollama: server and model"
 
-# поднимаем сервер в фоне, если не запущен
 if ! curl -s http://localhost:11434/api/tags >/dev/null 2>&1; then
-    warn "запускаю ollama serve в фоне"
+    warn "starting ollama serve in background"
     nohup ollama serve >/tmp/ollama.log 2>&1 &
-    # ждём, пока поднимется
     for _ in $(seq 1 20); do
         sleep 1
         curl -s http://localhost:11434/api/tags >/dev/null 2>&1 && break
@@ -110,40 +84,36 @@ if ! curl -s http://localhost:11434/api/tags >/dev/null 2>&1; then
 fi
 
 if curl -s http://localhost:11434/api/tags >/dev/null 2>&1; then
-    ok "сервер Ollama отвечает"
+    ok "Ollama server responding"
 else
-    warn "сервер Ollama не отвечает — запусти вручную: ollama serve"
+    warn "Ollama server not responding - start it manually: ollama serve"
 fi
 
 if ollama list 2>/dev/null | grep -q "${OLLAMA_MODEL%%:*}"; then
-    ok "модель $OLLAMA_MODEL уже скачана"
+    ok "model $OLLAMA_MODEL already downloaded"
 else
-    warn "скачиваю модель $OLLAMA_MODEL (может занять время и трафик)"
+    warn "downloading model $OLLAMA_MODEL (may take time and bandwidth)"
     if ollama pull "$OLLAMA_MODEL"; then
-        ok "модель скачана"
+        ok "model downloaded"
     else
-        warn "не удалось скачать модель — скачай вручную: ollama pull $OLLAMA_MODEL"
+        warn "model download failed - pull manually: ollama pull $OLLAMA_MODEL"
     fi
 fi
 
-# ── 4. Python venv + пакеты ─────────────────────────────────────────────────
-say "Python-окружение"
+say "Python environment"
 if [[ ! -d build-venv ]]; then
     python3 -m venv build-venv
-    ok "venv создан"
+    ok "venv created"
 else
-    ok "venv уже есть"
+    ok "venv already exists"
 fi
-# shellcheck disable=SC1091
 source build-venv/bin/activate
 pip install --quiet --upgrade pip
 pip install --quiet faster-whisper sounddevice numpy PyQt6 pyinstaller pyobjc-framework-Cocoa
-ok "Python-пакеты установлены"
+ok "Python packages installed"
 
-# ── 5. сборка .app ──────────────────────────────────────────────────────────
-say "Сборка $APP_NAME.app"
+say "Building $APP_NAME.app"
 
-# генерим spec под локальный скрипт (не зависим от внешнего prompter.spec)
 cat > _build.spec <<SPEC
 from PyInstaller.utils.hooks import collect_all
 datas, binaries, hiddenimports = [], [], []
@@ -160,7 +130,7 @@ exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="$APP_NAME",
 coll = COLLECT(exe, a.binaries, a.datas, name="$APP_NAME")
 app = BUNDLE(coll, name="$APP_NAME.app", bundle_identifier="com.local.prompter",
     info_plist={
-        "NSMicrophoneUsageDescription": "Доступ к аудиоустройству для распознавания речи собеседника.",
+        "NSMicrophoneUsageDescription": "Access to the audio device for speech recognition of the other party.",
         "LSUIElement": True,
         "NSHighResolutionCapable": True,
     })
@@ -168,32 +138,31 @@ SPEC
 
 pyinstaller _build.spec --noconfirm --clean
 rm -f _build.spec
-ok "готово: dist/$APP_NAME.app"
+ok "done: dist/$APP_NAME.app"
 
-# ── 6. ручные шаги ──────────────────────────────────────────────────────────
 cat <<'DONE'
 
-────────────────────────────────────────────────────────────
- СБОРКА ЗАВЕРШЕНА. Осталось 3 шага, которые нельзя сделать за тебя:
-────────────────────────────────────────────────────────────
+------------------------------------------------------------
+ BUILD COMPLETE. 3 steps remain that cannot be automated:
+------------------------------------------------------------
 
- 1) НАСТРОИТЬ ЗВУК СОБЕСЕДНИКА (один раз):
-    • Открой «Настройка Audio-MIDI» (Audio MIDI Setup).
-    • Создай Multi-Output Device: отметь свои наушники + BlackHole 2ch.
-    • В приложении звонка/стрима выбери этот Multi-Output как вывод звука.
-      Так собеседник слышен тебе И попадает в суфлёр.
+ 1) SET UP THE OTHER PARTY'S AUDIO (one time):
+    - Open "Audio MIDI Setup".
+    - Create a Multi-Output Device: check your headphones + BlackHole 2ch.
+    - In your call/stream app, select this Multi-Output as audio output.
+      That way the other party is audible to you AND fed into the prompter.
 
- 2) ПЕРВЫЙ ЗАПУСК .app:
-    • dist/Prompter.app — правый клик → «Открыть» (т.к. без подписи Apple).
-    • macOS спросит доступ к микрофону — разреши.
-    • Рядом появится config.json — при желании поменяй модель/язык/устройство.
+ 2) FIRST LAUNCH OF THE .app:
+    - dist/Prompter.app - right click -> "Open" (since it is unsigned).
+    - macOS will ask for microphone access - allow it.
+    - A config.json appears next to it - tweak model/language/device if needed.
 
- 3) УБЕДИСЬ, ЧТО OLLAMA РАБОТАЕТ ПРИ КАЖДОМ ЗАПУСКЕ:
-    • Перед использованием суфлёра должен быть поднят сервер: ollama serve
-      (можно добавить в автозапуск; по умолчанию его надо запускать вручную).
+ 3) MAKE SURE OLLAMA IS RUNNING ON EACH LAUNCH:
+    - The server must be up before using the prompter: ollama serve
+      (you can add it to login items; by default start it manually).
 
- Проверить имя аудиоустройства, если суфлёр «молчит»:
+ To check the audio device name if the prompter is "silent":
     source build-venv/bin/activate && python -m sounddevice
- и впиши точное имя BlackHole в config.json (INPUT_DEVICE_NAME).
-────────────────────────────────────────────────────────────
+ and put the exact BlackHole name into config.json (INPUT_DEVICE_NAME).
+------------------------------------------------------------
 DONE
